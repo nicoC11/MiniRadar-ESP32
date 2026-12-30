@@ -67,14 +67,16 @@ cd MiniRadar-ESP32
 
 
 2. **Create the secrets file:**
-Copy the template file located in the `include/` directory:
+Copy the template file located in the `include/` directory to `~/.config/MiniRadar-ESP32/`, outside the repository:
 ```bash
-cp include/secrets.example.h include/secrets.h
+mkdir -p ~/.config/MiniRadar-ESP32
+cp include/secrets.example.h ~/.config/MiniRadar-ESP32/secrets.h
 ```
+If you prefer to keep it inside the project, copy it to `include/secrets.h` instead. PlatformIO also looks there and Git ignores that file.
 
 
 3. **Fill in the variables:**
-Open `include/secrets.h` in your text editor and define your actual parameters:
+Open your `secrets.h` in a text editor and define your actual parameters:
 ```cpp
 #ifndef SECRETS_H
 #define SECRETS_H
@@ -88,8 +90,11 @@ Open `include/secrets.h` in your text editor and define your actual parameters:
 #define SECRET_TELEGRAM_CHAT_ID "YOUR_CHAT_ID"
 
 // Location Coordinates (Latitude / Longitude)
-#define SECRET_LATITUDE 0.000000f
-#define SECRET_LONGITUDE 0.000000f
+#define SECRET_MY_LAT 0.000000f
+#define SECRET_MY_LON 0.000000f
+
+// Client name sent to the adsb.fi API
+#define USER_AGENT_HEADER "MiniRadar-ESP32"
 
 #endif
 ```
@@ -100,7 +105,7 @@ Without this step the radar works the same, with a plain background.
 ```bash
 python3 tools/generate_map.py
 ```
-It reads your coordinates from `~/.config/MiniRadar-ESP32/secrets.h` (use `--secrets` for another path) and writes `map_data.h` to that same folder, which the `esp32dev` environment already includes. The file reveals your location, so keep it out of Git. The services that provide the data (Amazon S3 and overpass-api.de) will see your approximate area. Run it again if you change your coordinates.
+It reads your coordinates from `~/.config/MiniRadar-ESP32/secrets.h` (add `--secrets include/secrets.h` if you keep it in the project) and writes `map_data.h` to `~/.config/MiniRadar-ESP32/`, which the `esp32dev` environment already includes. The file reveals your location, so keep it out of Git. The services that provide the data (Amazon S3 and overpass-api.de) will see your approximate area. Run it again if you change your coordinates.
 
 Elevation data: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). Rivers and lakes: © OpenStreetMap contributors.
 
