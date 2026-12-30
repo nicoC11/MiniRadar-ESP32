@@ -6,7 +6,9 @@ A real-time flight tracking radar system based on **ESP32** and built with **Pla
 
 ## 🚀 Features
 
-* **Real-time flight monitoring:** Periodic HTTPS requests to the **airplanes.live** API, sending your location's geographic coordinates (latitude and longitude) to query and filter aircraft flying within a specified radius.
+* **Real-time flight monitoring:** Periodic HTTPS requests to the **adsb.fi** API, sending your location's geographic coordinates (latitude and longitude) to query and filter aircraft flying within a specified radius.
+* **Terrain map background:** Real coastline, rivers and relief of your area behind the radar, generated on your computer with `tools/generate_map.py`.
+* **Altitude colors:** Aircraft silhouettes point to their heading and are orange below 3000 m, yellow below 7000 m and white above. Special aircraft blink in red.
 * **Physical button screen navigation:** Easily cycle through display modes (Radar View ➔ Nearest Aircraft Details ➔ Flight History ➔ Radar View) using a single push button connected to GPIO 25.
 * **Nearest aircraft detail screen:** Dedicated view showing complete telemetry for the aircraft closest to your location at any given moment, including callsign, aircraft type/model, altitude, speed, heading, and calculated distance from your coordinates.
 * **Flight history and memory persistence:** Continuous logging of the most frequent flights passing through your coverage radius. Uses the microcontroller's Non-Volatile Storage (NVS) via `Preferences.h` to permanently store aircraft counts and statistics, preserving data even after powering off or restarting the ESP32.
@@ -93,7 +95,17 @@ Open `include/secrets.h` in your text editor and define your actual parameters:
 ```
 
 
-4. **Build and Upload:**
+4. **Generate the terrain map (optional):**
+Without this step the radar works the same, with a plain background.
+```bash
+python3 tools/generate_map.py
+```
+It reads your coordinates from `~/.config/MiniRadar-ESP32/secrets.h` (use `--secrets` for another path) and writes `map_data.h` to that same folder, which the `esp32dev` environment already includes. The file reveals your location, so keep it out of Git. The services that provide the data (Amazon S3 and overpass-api.de) will see your approximate area. Run it again if you change your coordinates.
+
+Elevation data: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). Rivers and lakes: © OpenStreetMap contributors.
+
+
+5. **Build and Upload:**
 Connect your ESP32 via USB and run in the VS Code / PlatformIO terminal:
 ```bash
 pio run -t upload
