@@ -323,6 +323,18 @@ int findNearestIndex();
 void fetchAircraftData();
 
 /*
+ * Downloads aircraft data from adsb.fi and fully closes the connection before returning.
+ * @param payload Output string receiving the JSON response body.
+ * @return HTTP response code; negative on connection errors.
+ */
+int downloadAircraftData(String& payload);
+
+/*
+ * Sends the queued Telegram alert, if any. Must run once the aircraft request has released its memory.
+ */
+void sendPendingTelegram();
+
+/*
  * Transmits a text alert message to configured Telegram bot chat ID via HTTPS GET request.
  * @param message Pre-formatted URL-encoded message string to transmit.
  * @return True if HTTP response code is 200 (OK); False on network error or HTTP failure.
@@ -592,9 +604,9 @@ int findNearestIndex() {
  * Code handling HTTP requests to adsb.fi API, payload parsing,
  * emergency squawk detection, and sending alerts via Telegram.
  */
-void fetchAircraftData() {
-  // Abort request execution if local network connection is unavailable
-  if (WiFi.status() != WL_CONNECTED) return;
+int downloadAircraftData(String& payload) {
+  WiFiClientSecure client;
+  client.setInsecure();
 
   HTTPClient http;
   String url = "https://opendata.adsb.fi/api/v3/lat/"
@@ -602,14 +614,26 @@ void fetchAircraftData() {
                + String(MY_LON, 4) + "/dist/"
                + String(RADIUS_NM, 0);
 
-  http.begin(url);
-
-  http.addHeader("User-Agent", USER_AGENT_HEADER);  
+  // Without this, end() keeps the TLS connection open and its buffers in memory
+  http.setReuse(false);
+  http.begin(client, url);
+  http.addHeader("User-Agent", USER_AGENT_HEADER);
 
   int httpCode = http.GET();
+  if (httpCode == 200) payload = http.getString();
+
+  http.end();
+  return httpCode;
+}
+
+void fetchAircraftData() {
+  // Abort request execution if local network connection is unavailable
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  String payload;
+  int httpCode = downloadAircraftData(payload);
 
   if (httpCode == 200) {
-    String payload = http.getString();
     JsonDocument doc;
     DeserializationError error = deserializeJson(doc, payload);
 
@@ -729,16 +753,16 @@ void fetchAircraftData() {
   } else {
     Serial.println("HTTP error: " + String(httpCode));
   }
+}
 
-  http.end();
+void sendPendingTelegram() {
+  if (!pendingTelegramAlert) return;
 
-  // Dispatch pending Telegram notification after main HTTP session completes
-  if (pendingTelegramAlert) {
-    if (sendTelegramMessage(pendingTelegramMsg)) {
-      markAsAlerted(pendingTelegramFlight);
-    }
-    pendingTelegramAlert = false;
+  // On failure the alert is queued again by the next fetch while the aircraft stays nearby
+  if (sendTelegramMessage(pendingTelegramMsg)) {
+    markAsAlerted(pendingTelegramFlight);
   }
+  pendingTelegramAlert = false;
 }
 
 bool sendTelegramMessage(String message) {
@@ -759,6 +783,11 @@ bool sendTelegramMessage(String message) {
                "/sendMessage?chat_id=" + String(TELEGRAM_CHAT_ID) +
                "&text=" + message;
 
+  // Memory available before the TLS handshake, reported if the request fails
+  uint32_t freeHeap = ESP.getFreeHeap();
+  uint32_t largestBlock = ESP.getMaxAllocHeap();
+
+  http.setReuse(false);
   http.setConnectTimeout(10000);
   http.setTimeout(10000);
   http.begin(client, url);
@@ -770,6 +799,11 @@ bool sendTelegramMessage(String message) {
     Serial.println("Telegram message sent");
   } else {
     Serial.println("Telegram error: " + String(httpCode) + " (" + http.errorToString(httpCode) + ")");
+
+    char tlsError[100] = "";
+    int tlsCode = client.lastError(tlsError, sizeof(tlsError));
+    Serial.println("  TLS: " + String(tlsCode) + " " + String(tlsError));
+    Serial.println("  Heap before sending: " + String(freeHeap) + " free, " + String(largestBlock) + " largest block");
   }
 
   http.end();
@@ -1486,6 +1520,7 @@ void setup() {
   }
 
   fetchAircraftData();
+  sendPendingTelegram();
 }
 
 void loop() {
@@ -1505,6 +1540,7 @@ void loop() {
   // Trigger period polling of aircraft telemetry data
   if (millis() - lastFetch > FETCH_INTERVAL) {
     fetchAircraftData();
+    sendPendingTelegram();
     lastFetch = millis();
   }
 
